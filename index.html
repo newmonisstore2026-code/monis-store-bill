@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#7a3e12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>බඩු ඉල්ලීම – New Monis Store Bill</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top"><div><img id="logo" alt="New Monis Bakery" width="93" height="50" src="logo.jpg"><b>බඩු ඉල්ලීම<span class="en">Store Bill</span></b><button id="who" class="soft mini" data-act="who" hidden></button></div></header>
+<div id="net" role="status"></div>
+<nav id="nav" aria-label="Main" hidden><div>
+<button id="nav-new" data-go="new">අද බිල<span class="en">New bill</span></button>
+<button id="nav-bills" data-go="bills">බිල්පත්<span class="en">Bills</span></button>
+<button id="nav-presets" data-go="presets">ප්‍රීසෙට්<span class="en">Presets</span></button>
+<button id="nav-report" data-go="report">වාර්තා<span class="en">Reports</span></button>
+<button id="nav-manage" data-go="manage">සැකසුම්<span class="en">Setup</span></button>
+</div></nav>
+<main id="app"><p>Loading… / පූරණය වෙමින්…</p></main>
+<dialog id="picker" aria-label="Add items / බඩු එකතු කරන්න"><div class="pick">
+<header><h2 id="pick-title"></h2><input id="pick-search" type="search" placeholder="හොයන්න / Search" aria-label="Search items / බඩු හොයන්න" autocomplete="off"></header>
+<ul id="pick-list"></ul>
+<footer><button id="pick-cancel" class="soft">එපා<span class="en">Cancel</span></button><button id="pick-ok"></button></footer>
+</div></dialog>
+<dialog id="whoDlg" class="who" aria-label="Account / ගිණුම"></dialog>
+<dialog id="askDlg" class="who" aria-label="Please confirm / තහවුරු කරන්න"></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<div id="printArea"></div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

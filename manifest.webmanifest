@@ -1,0 +1,13 @@
+{
+  "name": "New Monis Store Bill - බඩු ඉල්ලීම",
+  "short_name": "බඩු ඉල්ලීම",
+  "description": "New Monis restaurant sections: request items from Main Stores",
+  "id": "./", "start_url": "./", "scope": "./",
+  "display": "standalone", "orientation": "any",
+  "background_color": "#ffffff", "theme_color": "#7a3e12",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
