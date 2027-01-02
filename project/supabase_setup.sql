@@ -244,15 +244,20 @@ end $$;
 
 -- {id} one bill, or {day} the bills of a day
 create or replace function public.sb_bills(p jsonb) returns jsonb language plpgsql stable security definer set search_path to '' as $$
-declare d date;
+declare d date; f text;
 begin
   if not exists (select 1 from storebill.staff where user_id = auth.uid() and active) then raise exception 'NO_ACCESS: Ask the Admin to add you'; end if;
   if p ? 'id' then return coalesce((select jsonb_agg(storebill.bill_json(b)) from storebill.bills b where b.id = p->>'id' and b.deleted_at is null), '[]'::jsonb); end if;
+  if p ? 'find' then   -- part of a bill number, whatever its day
+    f := regexp_replace(upper(coalesce(p->>'find', '')), '[^A-Z0-9]', '', 'g');
+    if char_length(f) not between 4 and 20 then raise exception 'BAD_REQUEST: Type at least 4 letters of the bill number / බිල් නම්බර් එකේ අකුරු 4ක්වත් ගහන්න'; end if;
+    return coalesce((select jsonb_agg(storebill.bill_json(z) order by z.made_at desc) from (select * from storebill.bills b where replace(upper(b.id), '-', '') like '%' || f || '%' and b.deleted_at is null order by b.made_at desc limit 20) z), '[]'::jsonb);
+  end if;
   d := storebill.dt(p, 'day');
   return coalesce((select jsonb_agg(storebill.bill_json(b) order by b.made_at desc) from storebill.bills b where b.day = d and b.deleted_at is null), '[]'::jsonb);
 end $$;
 
--- totals between two days: {from, to, by: 'day' | 'month'}
+-- totals between two days and the list of their bills (the newest 1000): {from, to, by: 'day' | 'month'}
 create or replace function public.sb_report(p jsonb) returns jsonb language plpgsql security definer set search_path to '' as $$
 declare s storebill.staff := storebill.need('report'); a date := storebill.dt(p, 'from'); z date := storebill.dt(p, 'to'); m boolean := p->>'by' = 'month';
 begin
@@ -262,6 +267,8 @@ begin
     t as (select v->>'sec' sec, v->>'sid' sid, v->>'unit' unit, sum((v->>'qty')::numeric) qty, sum(case when given then (v->>'issued')::numeric else 0 end) issued,
             (array_agg(v order by made_at desc))[1] last from x group by 1, 2, 3)
     select jsonb_build_object('n', (select count(*) from b), 'issued', (select count(*) from b where issued_at is not null),
+      'bills', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'day', w.day, 'by', w.ordered_by, 'user', w.user_name, 'at', storebill.lk(w.made_at), 'status', case when w.issued_at is null then 'waiting' else 'issued' end,
+         'issuedBy', w.issued_by, 'issuedAt', storebill.lk(w.issued_at)) order by w.made_at desc, w.id) from (select * from b order by made_at desc, id limit 1000) w), '[]'::jsonb),
       'lines', coalesce((select jsonb_agg((t.last - 'mfg' - 'exp' - 'batch' - 'remarks') || jsonb_build_object('qty', trim_scale(t.qty), 'issued', trim_scale(coalesce(t.issued, 0))) order by coalesce(c.sort, 999), t.sec, coalesce(o.pos, 999), t.last->>'en')
          from t left join storebill.sections c on c.id = t.sec left join lateral (select e.pos from jsonb_array_elements_text(c.items) with ordinality e(i, pos) where e.i = t.sid limit 1) o on true), '[]'::jsonb),
       'who', coalesce((select jsonb_agg(jsonb_build_array(w.ordered_by, w.n) order by w.n desc, w.ordered_by) from (select ordered_by, count(*) n from b group by 1) w), '[]'::jsonb),

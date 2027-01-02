@@ -2,7 +2,7 @@
    The restaurant's sections ask for items from Main Stores on one bill a day (or more).
    A new bill is kept on the phone first and sent when there is internet. Back end: Supabase functions sb_* (project/supabase_setup.sql). */
 "use strict";
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "1.1.0";
 
 // ================================================================ storage, small helpers
 const LS = {
@@ -265,20 +265,26 @@ async function loadDay() {
 }
 let printing = null, paper = null;
 const sizes = (id = "") => `<div class="acts">${["A4", "B5"].map((z) => `<button data-act="print" data-id="${esc(id)}" data-size="${z}">${id ? `${z} බිල print` : `${z} වාර්තාව print`}<span class="en">Print on ${z}</span></button>`).join("")}</div><div id="paper"></div>`;
+let back = null; // the report a bill was opened from
+function stepsTable(b) {
+  const role = ROLE[b.role] ? ROLE[b.role][1] : "", row = (si, en, who, sub, at) => `<tr><th scope="row">${bi(si, en)}</th><td class="name">${who}${sub ? `<span class="en">${esc(sub)}</span>` : ""}</td><td class="nb">${at ? `${esc(at.slice(0, 10))}<span class="en">${esc(at.slice(11))}</span>` : ""}</td></tr>`;
+  return `<div class="sheet rb steps"><table><thead><tr><th scope="col">${bi("වැඩේ", "Step")}</th><th scope="col">${bi("කවුද", "Who")}</th><th scope="col">${bi("කවදද, කීයටද", "Date, time")}</th></tr></thead><tbody>
+    ${row("ඉල්ලුවේ", "Ordered by", esc(b.by), b.by === b.user ? role : "", b.at)}
+    ${b.user !== b.by ? row("ඇප් එකට දැම්මේ", "Entered by", esc(b.user), role, b.at) : ""}
+    ${b.version > 1 ? row("වෙනස් කළේ", "Edited by", esc(b.editBy), `v${b.version}`, b.editAt) : ""}
+    ${b.status === "issued" ? row("දුන්නේ", "Issued by", esc(b.issuedBy), "Main Stores", b.issuedAt) : row("දුන්නේ", "Issued by", `<span class="pill">තාම නැහැ</span>`, "Not yet", "")}</tbody></table></div>`;
+}
 function vBill(id) {
   const b = findBill(id);
   if (!b) { app.innerHTML = `<p>Loading…</p>`; rpc("sb_bills", { id }).then((L) => { if (location.hash !== "#bill-" + id) return; if (!L.length) { toast("ඒ බිල නැහැ / That bill is not there", { bad: 1 }); return go("bills"); } seen.set(id, L[0]); route(); }).catch((err) => { toast(err.message, { bad: 1 }); if (location.hash === "#bill-" + id) go("bills"); }); return; }
   const mineOnly = b.status === "unsent" || b.status === "attention", own = mineOnly || can("change");
   app.innerHTML = `<div class="stack">
+    ${back && back.id === id && can("report") ? `<button class="soft mini" data-go="${esc(back.to)}">‹ වාර්තාවට / Back to report</button>` : ""}
     <div class="headrow"><h1>${bi("බඩු බිල", "Store bill")}</h1>${pill(b)}</div>
     ${b.status === "attention" ? `<div class="warn">${esc(b.message)}<p class="small" style="font-weight:500">වෙනස් කරලා ආයෙ save කරන්න, නැත්නම් අයින් කරන්න. / Edit and save it again, or remove it.</p></div>` : ""}
     ${b.status === "unsent" ? `<p class="demo small">මේ බිල තාම ෆෝන් එකේ විතරයි. ඉන්ටර්නෙට් ආවම ඉබේම යනවා. ඊට කලින් Main Stores එකට scan කරන්න බැහැ. / Only on this phone so far. Main Stores can scan it after it is sent.</p>` : ""}
-    <div class="bill code">${code128(b.id)}<b>${esc(b.id)}</b>
-      <p class="small">ඇණවුම් කළේ / Ordered by: <b>${esc(b.by)}</b>${b.by === b.user ? ` (${ROLE[b.role][1]})` : ""}</p>
-      ${b.user !== b.by ? `<p class="small">ඇප් එකට දැම්මේ / Entered by: <b>${esc(b.user)}</b> (${ROLE[b.role][1]})</p>` : ""}
-      <p class="small">දිනය / Date <span class="nb">${esc(b.day)}</span> · වෙලාව / Time <span class="nb">${esc(b.at)}</span></p>
-      ${b.version > 1 ? `<p class="small">වෙනස් කළේ / Edited by: ${esc(b.editBy)} · <span class="nb">${esc(b.editAt)}</span> (v${b.version})</p>` : ""}
-      ${b.status === "issued" ? `<p class="small"><b>Main Stores: ${esc(b.issuedBy)} · <span class="nb">${esc(b.issuedAt)}</span></b></p>` : ""}</div>
+    <div class="bill code">${code128(b.id)}<b>${esc(b.id)}</b><p class="small">බිලේ දිනය / Bill date: <b class="nb">${esc(b.day)}</b></p></div>
+    ${stepsTable(b)}
     ${b.note ? `<p>සටහන / Note: <b>${esc(b.note)}</b></p>` : ""}
     ${billTable(b)}
     ${sizes(b.id)}
@@ -369,21 +375,42 @@ async function vReport(id) {
   drawReport(false);
   try {
     const R = await rpc("sb_report", { from: a, to: b, by: k === "year" ? "month" : "day" }); if (rep !== mark || !$("rep")) return;
-    const same = old && JSON.stringify(old.R) === JSON.stringify(R); rep.R = R; rep.at = lk(); LS.set(key, { R, at: rep.at });
+    const same = old && JSON.stringify(old.R) === JSON.stringify(R); (R.bills || []).forEach((b) => seen.delete(b.id)); /* so an older bill is fetched again, as it is now */ rep.R = R; rep.at = lk(); LS.set(key, { R: R.bills && R.bills.length > 200 ? { ...R, bills: R.bills.slice(0, 200) } : R, at: rep.at });
     const keys = LS.get("reps", []).filter((x) => x !== key); keys.push(key); while (keys.length > 12) LS.del(keys.shift()); LS.set("reps", keys);
     if (!same || !$("paper")) drawReport(true); else $("rep-at").textContent = "";
   } catch (err) { if (rep === mark && $("rep")) { if (rep.R) $("rep-at").textContent = `${rep.at} වෙනකොට / as of ${rep.at}`; else $("rep").innerHTML = `<p class="warn">${esc(err.message)}</p>`; if (err instanceof AuthError) { needSignIn = true; route(); } } }
 }
+// the bills of the report: number, who ordered, who issued, with the date and time; a number that is not in the period is looked up in all bills
+const plain = (t) => String(t ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const when = (t) => esc(t.slice(0, 10)) + " · " + esc(t.slice(11));
+const billRow = (b) => `<tr><td><button class="num" data-go="bill-${esc(b.id)}"><u>${esc(b.id)}</u><span class="en">${when(b.at)}</span>${b.day !== b.at.slice(0, 10) ? `<span class="en">බිලේ දිනය / For ${esc(b.day)}</span>` : ""}</button></td>
+  <td class="name">${esc(b.by)}</td><td class="name">${b.status === "issued" ? `<span class="gave">${esc(b.issuedBy)}</span><span class="en nb">${when(b.issuedAt).slice(5)}</span>` : `<span class="pill">තාම නැහැ</span>`}</td></tr>`;
+function drawBills() {
+  const box = $("rep-bills"); if (!box) return;
+  const q = plain(rep.q), all = rep.R.bills || [], hit = q ? all.filter((b) => plain(b.id).includes(q)) : all, far = !hit.length && rep.far && rep.far.q === q ? rep.far : null, L = far && far.L ? far.L : hit, some = rep.all || q ? L : L.slice(0, 30);
+  const say = (si, en, c = "small") => `<p class="${c}">${si} / ${en}</p>`;
+  box.innerHTML = `${far && L.length ? say("මේක වෙන දවසක බිලක්.", "From another period.", "demo small") : ""}${some.length ? `<div class="sheet rb"><table><thead><tr><th scope="col">${bi("බිල් නම්බර් එක", "Bill no. · date, time")}</th><th scope="col">${bi("ඉල්ලුවේ", "Ordered by")}</th><th scope="col">${bi("දුන්නේ", "Issued by")}</th></tr></thead><tbody>${some.map(billRow).join("")}</tbody></table></div>`
+      : !q ? "" : far && far.err ? `<p class="err small">${esc(far.err)}</p>` : far ? say("ඒ නම්බර් එකෙන් බිලක් නැහැ.", "No bill with that number.") : q.length < 4 ? say("මේ කාලේ ඒ නම්බර් එක නැහැ. වෙන දවස්වලත් හොයන්න අකුරු 4ක්වත් ගහන්න.", "Not in this period. Type at least 4 characters to look in all bills.") : say("හොයනවා…", "Searching…")}
+    ${some.length < L.length ? `<button class="soft" data-act="allBills">${bi(`බිල් ${L.length}ම පෙන්නන්න`, `Show all ${L.length} bills`)}</button>` : !q && rep.R.n > all.length && all.length ? say(`අලුත්ම බිල් ${all.length} විතරයි.`, `Only the newest ${all.length} bills are listed.`) : ""}`;
+}
+let findT = 0;
+function findBills(v) {
+  rep.q = v; clearTimeout(findT); drawBills(); const q = plain(v), mark = rep; if (q.length < 4 || (rep.R.bills || []).some((b) => plain(b.id).includes(q)) || (rep.far && rep.far.q === q && rep.far.L)) return;
+  findT = setTimeout(async () => { let far; try { const L = await rpc("sb_bills", { find: q }); L.forEach((b) => seen.set(b.id, b)); far = { q, L }; } catch (err) { far = { q, err: err.message }; } if (rep === mark && plain(rep.q) === q) { rep.far = far; drawBills(); } }, 400);
+}
 function drawReport(fresh) {
   const R = rep.R, k = rep.k; if (!R) { $("rep").innerHTML = `<p>Loading… / පූරණය වෙමින්…</p>`; return; }
-  const wait = mine().filter((e) => e.day >= rep.a && e.day <= rep.b).length;
+  const wait = mine().filter((e) => e.day >= rep.a && e.day <= rep.b).length, typing = document.activeElement && document.activeElement.id === "bq";
   $("rep").innerHTML = `<p id="rep-at" class="small muted">${fresh ? "" : `${esc(rep.at)} වෙනකොට / as of ${esc(rep.at)}`}</p>
     ${wait ? `<p class="demo small">තාම නොයවපු බිල් ${wait}ක් මේකේ නැහැ. / ${wait} bill${wait > 1 ? "s" : ""} not sent yet ${wait > 1 ? "are" : "is"} not counted here.</p>` : ""}
     <div class="stats"><p><b>${R.n}</b>බිල් / Bills</p><p><b>${R.issued}</b>දුන්නා / Issued</p><p><b>${R.n - R.issued}</b>තාම නැහැ / Waiting</p></div>
-    ${R.n ? `${billTable({ lines: R.lines, status: "issued", total: true })}${sizes()}
-    <section class="list"><h2>${k === "day" ? bi("දවසේ බිල්", "Bills of the day") : k === "year" ? bi("මාසෙන් මාසෙට", "Month by month") : bi("දවසෙන් දවස", "Day by day")}</h2><div id="parts">${k === "day" ? "" : R.parts.map((p) => `<button data-go="report-${k === "year" ? "month" : "day"}-${p.d}"><span>${k === "year" ? bi(mon(p.d)[0], mon(p.d)[1]) : `${esc(p.d)}<span class="en">${DAYS[wday(p.d)].join(" / ")} · ${p.who.map(esc).join(", ")}</span>`}</span><b>බිල් ${p.n}</b></button>`).join("")}</div></section>
+    <section class="stack"><h2>${bi("බිල් ලැයිස්තුව", "Bill list")}</h2>
+      <div><label for="bq">බිල් නම්බර් එකෙන් හොයන්න / Find by bill number</label><input id="bq" type="search" maxlength="20" autocomplete="off" autocapitalize="characters" enterkeyhint="search" placeholder="උදා: GB5D" value="${esc(rep.q || "")}"></div>
+      <div id="rep-bills" class="stack"></div></section>
+    ${R.n ? `<h2>${bi("බඩු එකතුව", "Item totals")}</h2>${billTable({ lines: R.lines, status: "issued", total: true })}${sizes()}
+    ${k === "day" ? "" : `<section class="list"><h2>${k === "year" ? bi("මාසෙන් මාසෙට", "Month by month") : bi("දවසෙන් දවස", "Day by day")}</h2><div id="parts">${R.parts.map((p) => `<button data-go="report-${k === "year" ? "month" : "day"}-${p.d}"><span>${k === "year" ? bi(mon(p.d)[0], mon(p.d)[1]) : `${esc(p.d)}<span class="en">${DAYS[wday(p.d)].join(" / ")} · ${p.who.map(esc).join(", ")}</span>`}</span><b>බිල් ${p.n}</b></button>`).join("")}</div></section>`}
     <section><h2>${bi("ඇණවුම් කළ අය", "Who ordered")}</h2><ul class="items">${R.who.map(([n, c]) => `<li><span>${esc(n)}</span><b>බිල් ${c}</b></li>`).join("")}</ul></section>` : `<p class="bill">මේ කාලෙට බිල් නැහැ. / No bills in this period.</p>`}`;
-  if (k === "day" && R.n) { const box = $("parts"); rpc("sb_bills", { day: rep.a }).then((L) => { L.forEach((b) => seen.set(b.id, b)); box.innerHTML = L.map(billBtn).join(""); }).catch(() => (box.innerHTML = allBills().filter((b) => b.day === rep.a).map(billBtn).join(""))); }
+  drawBills(); if (typing) { const i = $("bq"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 }
 
 // ================================================================ item picker: tick as many as needed, add them together
@@ -482,6 +509,7 @@ const A = {
   async pdf() { const a = document.createElement("a"), u = URL.createObjectURL(await toPdf(paper.pages)); a.href = u; a.download = `${paper.doc.file}-${paper.size}.pdf`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); },
   who() { $("whoDlg").innerHTML = `<h2>${esc(me().name)}<span class="en">${ROLE[me().role].join(" / ")} · ${esc(me().username)}</span></h2><button class="soft" data-act="out">${bi("අයින් වෙන්න", "Sign out")}</button><button class="line" data-act="shut">${bi("වහන්න", "Close")}</button><p class="small muted" style="margin-top:12px">Version ${APP_VERSION}</p>`; $("whoDlg").showModal(); },
   shut: () => $("whoDlg").close(),
+  allBills() { rep.all = true; drawBills(); },
   out: () => signOut(),
   async recheck() { noAccess = null; await sync(); route(); },
   async unitem({ sec, sid }) { const s = B.sections.find((x) => x.id === sec), was = s.items; if (await act("sb_save_section", { ...s, items: s.items.filter((k) => k !== sid) })) { route(); toast("අයින් කළා / Removed", { undo: async () => { if (await act("sb_save_section", { ...s, items: was })) route(); } }); } },
@@ -497,13 +525,13 @@ const A = {
 };
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-act],[data-go]"); if (!b || b.disabled) return;
-  if (b.dataset.go) { if (b.dataset.go === "new" && b.closest("nav") && D.kind === "preset") { release(); saveDraft(); } return go(b.dataset.go); }
+  if (b.dataset.go) { if (b.dataset.go === "new" && b.closest("nav") && D.kind === "preset") { release(); saveDraft(); } if (b.dataset.go.startsWith("bill-")) back = screen()[0] === "report" ? { id: b.dataset.go.slice(5), to: location.hash.slice(1) } : null; return go(b.dataset.go); }
   A[b.dataset.act](b.dataset);
 });
 app.addEventListener("input", (e) => {
   const t = e.target;
   if (t.dataset.sid && t.dataset.sec) { const v = parse(t.value, byId[t.dataset.sid].u); (D.q[t.dataset.sec] ||= {})[t.dataset.sid] = t.value; t.setAttribute("aria-invalid", Number.isNaN(v)); t.closest("tr").className = v > 0 ? "on" : ""; totals(); }
-  else if (t.id === "note") D.note = t.value; else if (t.id === "by") D.by = t.value; else if (t.id === "pname") D.name = t.value; else if (t.id === "day") D.day = t.value || today();
+  else if (t.id === "bq") return findBills(t.value); else if (t.id === "note") D.note = t.value; else if (t.id === "by") D.by = t.value; else if (t.id === "pname") D.name = t.value; else if (t.id === "day") D.day = t.value || today();
   else if (t.id === "sure") { $("doReset").disabled = t.value.trim().toUpperCase() !== "RESET"; return; } else return; saveDraft();
 });
 app.addEventListener("change", async (e) => { // names, roles and permissions are saved when the field is left
@@ -514,7 +542,8 @@ app.addEventListener("change", async (e) => { // names, roles and permissions ar
     if (t.dataset.perm) u.perms = t.checked ? [...u.perms, t.dataset.perm] : u.perms.filter((p) => p !== t.dataset.perm); else if (t.dataset.f === "role") { u.role = t.value; u.perms = USUAL[u.role]; } else if (t.value.trim()) u.name = t.value.trim();
     await act("sb_save_user", u); const y = scrollY; route(); scrollTo(0, y); }
 });
-app.addEventListener("keydown", (e) => { // Enter goes to the next quantity
+app.addEventListener("keydown", (e) => { // Enter goes to the next quantity; in the bill search it opens the only bill found
+  if (e.key === "Enter" && e.target.id === "bq") { e.preventDefault(); const L = app.querySelectorAll("#rep-bills .num"); if (L.length === 1) L[0].click(); else e.target.blur(); return; }
   if (e.key !== "Enter" || !e.target.matches(".q input")) return; e.preventDefault();
   const all = [...app.querySelectorAll(".q input")], n = all[all.indexOf(e.target) + 1]; if (n) { n.focus(); n.select(); } else e.target.blur();
 });

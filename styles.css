@@ -65,6 +65,11 @@ table{width:100%;border-collapse:collapse}
 .view .sec th{font-size:16px;padding:7px 12px}
 .view td{padding:8px 6px}
 .diff{color:var(--bad)}
+/* bill list of a report, and who did what on a bill */
+.rb table{table-layout:fixed}.rb thead th{background:var(--brand);color:#fff;line-height:1.3;width:46%}.rb thead th+th{width:24%}.rb thead th+th+th{width:30%}.rb thead .en{color:#fff;opacity:.9}
+.rb tbody td,.rb tbody th{font-size:15.5px;border-bottom:1px solid var(--line)}.rb tbody tr:last-child>*{border-bottom:0}.rb .pill{padding:4px 9px;font-size:13.5px;white-space:nowrap}.gave{color:var(--ok)}
+button.num{display:block;width:100%;background:none;color:var(--brand);padding:2px 0;border-radius:6px;text-align:left;font-size:15px;font-weight:800;white-space:nowrap}.num .en{color:var(--muted);opacity:1;font-size:13px;white-space:normal}.num u{text-underline-offset:3px}
+.steps thead th{width:36%}.steps thead th+th{width:32%}.steps thead th+th+th{width:32%}.steps tbody th{font-weight:600}.steps td{font-weight:700}
 .list button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);padding:12px 14px;margin-top:10px}
 .list button>span:first-child{flex:1}
 .a4{display:block;width:100%;height:auto;background:#fff;box-shadow:0 2px 14px #0003;margin-top:14px}

@@ -84,6 +84,13 @@ def tot(sec, sid, f, only=False): return sum(l.get(f, 0) for x_ in rows if x_["i
 ok(rep["n"] == len(rows) and rep["issued"] == 1 and all(l["qty"] == tot(l["sec"], l["sid"], "qty") and l["issued"] == tot(l["sec"], l["sid"], "issued", True) for l in rep["lines"]) and [l["sec"] for l in rep["lines"]] == ["tea", "kottu", "juice"], f"report adds up: {rep['n']} bills")
 ok(err(call(cash, "sb_report", {"from": str(today), "to": str(today)}), "FORBIDDEN"), "reports need permission"); ok(call(stock2, "sb_report", {"from": f"{today.year}-01-01", "to": f"{today.year}-12-31", "by": "month"})["parts"][0]["d"][8:] == "01", "year by month")
 
+# the bill list of a report, and a bill looked up by part of its number
+real = json.loads(q("select jsonb_agg(jsonb_build_object('id',id,'by',ordered_by,'g',issued_by,'t',storebill.lk(issued_at),'a',storebill.lk(made_at)) order by made_at desc, id) from storebill.bills where deleted_at is null"))
+ok([(b["id"], b["by"], b["issuedBy"], b["issuedAt"], b["at"]) for b in rep["bills"]] == [(b["id"], b["by"], b["g"], b["t"], b["a"]) for b in real] and sum(b["status"] == "issued" for b in rep["bills"]) == rep["issued"], f"the report lists its {len(real)} bills with who ordered, who issued and when")
+k = real[0]["id"]; gone = q("select id from storebill.bills where deleted_at is not null limit 1")
+ok([b["id"] for b in call(cash, "sb_bills", {"find": " " + k[-4:].lower()})] == [k] and [b["id"] for b in call(cash, "sb_bills", {"find": k.replace("-", "")})] == [k], "found by the last four letters, or the whole number")
+ok(err(call(cash, "sb_bills", {"find": "a-%"}), "BAD_REQUEST") and call(cash, "sb_bills", {"find": "%%%%ZZZZ9"}) == [] and (not gone or call(cash, "sb_bills", {"find": gone}) == []), "too short is refused; wildcards and deleted bills find nothing")
+
 # presets, sections
 pid = new(); r = call(stock2, "sb_save_preset", {"id": pid, "name": "Normal day", "lines": L}); ok(r["boot"]["presets"][0]["q"]["juice"]["RM-132"] == 2.5, "preset saved"); ok(call(stock2, "sb_delete_preset", {"id": pid})["boot"]["presets"] == [], "preset deleted"); ok(err(call(cash, "sb_save_preset", {"id": pid, "name": "x", "lines": L}), "FORBIDDEN"), "presets need permission")
 r = call(admin, "sb_save_section", {"id": "rice", "si": "රයිස්", "en": "Rice", "items": ["RM-002", "RM-031", "RM-002", "NOPE"]}); ok(r["boot"]["sections"][-1]["items"] == ["RM-002", "RM-031"], "section saved; double and unknown items left out"); r = call(admin, "sb_save_section", {"order": ["rice", "tea", "kottu", "grocery", "juice", "biscuit"]}); ok(r["boot"]["sections"][0]["id"] == "rice", "order changed"); r = call(admin, "sb_delete_section", {"id": "tea"}); ok("tea" not in [c["id"] for c in r["boot"]["sections"]], "section deleted")

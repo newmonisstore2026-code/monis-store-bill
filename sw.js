@@ -1,6 +1,6 @@
 // New Monis Store Bill - service worker: lets the app open with no internet.
 // Change VERSION whenever you upload new app files.
-const VERSION = "nm-store-bill-v1.0.0";
+const VERSION = "nm-store-bill-v1.1.0";
 const SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./config.js", "./logo.jpg",
   "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 
